@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chat</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#2563eb">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Chat">
+<link rel="icon" type="image/png" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<style>
+  :root{
+    --bg:#f7f7f8; --panel:#ffffff; --text:#1a1a1a; --muted:#6b6b70; --border:#e4e4e7;
+    --accent:#2563eb; --me:#2563eb; --me-text:#ffffff;
+    --other:#eef0f3; --other-text:#1a1a1a; --hover:#f0f2f5; --active:#e8efff; --online:#16a34a;
+    --error:#dc2626;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#121214; --panel:#1b1b1e; --text:#f2f2f3; --muted:#9a9aa0; --border:#2c2c30;
+      --other:#2a2a2e; --other-text:#f2f2f3; --hover:#242428; --active:#1e2a45;
+      --error:#f87171;
+    }
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; margin:0; }
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  }
+  button{ font-family:inherit; }
+  body{ overscroll-behavior:none; -webkit-tap-highlight-color:transparent; }
+
+  /* ---------- Instalacija kao aplikacija ---------- */
+  #install-btn{
+    display:none; padding:10px 20px; border-radius:10px; border:1px solid var(--accent);
+    background:transparent; color:var(--accent); font-size:14px; font-weight:600; cursor:pointer;
+    width:280px; max-width:86vw;
+  }
+  #ios-hint{ display:none; }
+
+  /* ---------- Ekran za prijavu ---------- */
+  #join-screen{
+    position:fixed; inset:0; background:var(--bg); display:flex; align-items:center;
+    justify-content:center; flex-direction:column; gap:12px; overflow-y:auto;
+    padding:calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+  }
+  #join-screen h2{ margin:0; }
+  #join-screen input{
+    padding:12px 16px; border-radius:10px; border:1px solid var(--border);
+    background:var(--panel); color:var(--text); font-size:16px; width:280px; max-width:86vw;
+  }
+  #join-screen input:focus{ outline:none; border-color:var(--accent); }
+  #join-btn{
+    padding:12px 24px; border-radius:10px; border:none; background:var(--accent);
+    color:#fff; font-size:15px; font-weight:600; cursor:pointer; width:280px; max-width:86vw;
+  }
+  #join-btn:disabled{ opacity:.6; cursor:default; }
+  #join-status{ font-size:13px; color:var(--muted); width:280px; max-width:86vw; text-align:center; min-height:18px; }
+  #join-status.err{ color:var(--error); }
+  .note{ font-size:12px; color:var(--muted); width:280px; max-width:86vw; text-align:center; line-height:1.5; }
+
+  /* ---------- Prozori (šifra, grupe) ---------- */
+  .modal{
+    position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:center;
+    justify-content:center; padding:16px; z-index:10;
+  }
+  .modal-box{
+    background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:18px;
+    width:340px; max-width:100%; display:flex; flex-direction:column; gap:10px;
+  }
+  .modal-box h3{ margin:0 0 2px; font-size:16px; overflow-wrap:anywhere; }
+  .modal-box input{
+    padding:11px 14px; border-radius:10px; border:1px solid var(--border);
+    background:var(--bg); color:var(--text); font-size:16px; width:100%;
+  }
+  .modal-box input:focus{ outline:none; border-color:var(--accent); }
+  .form-status{ font-size:13px; color:var(--muted); min-height:18px; }
+  .form-status.err{ color:var(--error); }
+  .modal-actions{ display:flex; gap:8px; justify-content:flex-end; }
+  .modal-actions button{
+    padding:10px 18px; border-radius:10px; border:none; font-size:14px; font-weight:600; cursor:pointer;
+    background:var(--accent); color:#fff;
+  }
+  .modal-actions button.ghost{ background:var(--hover); color:var(--text); }
+  .modal-actions button:disabled{ opacity:.6; cursor:default; }
+  .modal-note{ font-size:11px; color:var(--muted); line-height:1.4; }
+
+  /* ---------- Raspored ---------- */
+  #app{
+    display:none; height:100%; height:100dvh; flex-direction:row;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+  #sidebar{
+    width:320px; flex-shrink:0; background:var(--panel); border-right:1px solid var(--border);
+    display:flex; flex-direction:column; min-height:0;
+  }
+  #conv{ flex:1; display:flex; flex-direction:column; min-width:0; min-height:0; }
+
+  .side-head{
+    padding:12px 16px; border-bottom:1px solid var(--border);
+    display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-shrink:0;
+  }
+  .head-main{ min-width:0; display:flex; flex-direction:column; gap:2px; }
+  .head-side{ display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0; }
+  .side-head .title{ font-size:16px; font-weight:600; }
+  .sub{ font-size:12px; color:var(--muted); }
+  .link-btn{
+    background:transparent; border:none; padding:0; color:var(--accent);
+    font-size:12px; font-weight:600; cursor:pointer;
+  }
+
+  #list{ flex:1; overflow-y:auto; min-height:0; }
+  .section{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:12px 16px 6px; font-size:11px; font-weight:700; letter-spacing:.04em;
+    text-transform:uppercase; color:var(--muted);
+  }
+  .section .link-btn{ text-transform:none; letter-spacing:0; font-size:12px; }
+
+  .item{
+    display:flex; align-items:center; gap:12px; width:100%; padding:10px 16px;
+    background:transparent; border:none; border-bottom:1px solid var(--border);
+    color:var(--text); text-align:left; cursor:pointer; font-size:14px;
+  }
+  .item:hover{ background:var(--hover); }
+  .item.active{ background:var(--active); }
+  .avatar{
+    position:relative; width:38px; height:38px; border-radius:50%; flex-shrink:0;
+    display:flex; align-items:center; justify-content:center; color:#fff; font-weight:600;
+  }
+  .avatar .dot{
+    position:absolute; right:-1px; bottom:-1px; width:11px; height:11px; border-radius:50%;
+    background:var(--muted); border:2px solid var(--panel);
+  }
+  .avatar .dot.on{ background:var(--online); }
+  .item-main{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+  .item-name{ font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .item-sub{ font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .badge{
+    display:none; min-width:20px; height:20px; padding:0 6px; border-radius:10px;
+    background:var(--accent); color:#fff; font-size:11px; font-weight:700;
+    align-items:center; justify-content:center;
+  }
+  .hint{ padding:12px 16px; font-size:13px; color:var(--muted); line-height:1.5; }
+  #forget-hint{ font-size:11px; border-top:1px solid var(--border); flex-shrink:0; }
+
+  /* ---------- Razgovor ---------- */
+  #placeholder{ margin:auto; color:var(--muted); font-size:14px; text-align:center; padding:20px; }
+  #conv-inner{ display:none; flex-direction:column; flex:1; min-height:0; }
+  .conv-head{
+    display:flex; align-items:center; gap:10px; padding:10px 14px; background:var(--panel);
+    border-bottom:1px solid var(--border); flex-shrink:0;
+  }
+  #back{
+    display:none; background:transparent; border:none; color:var(--accent);
+    font-size:22px; cursor:pointer; padding:0 6px; line-height:1;
+  }
+  .conv-title{ min-width:0; flex:1; display:flex; flex-direction:column; }
+  #conv-name{ font-weight:600; font-size:15px; overflow-wrap:anywhere; }
+  #conv-sub{ font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #leave-group-btn{ display:none; flex-shrink:0; }
+
+  #messages{ flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .msg{ max-width:75%; display:flex; flex-direction:column; gap:2px; }
+  .msg.me{ align-self:flex-end; align-items:flex-end; }
+  .msg.other{ align-self:flex-start; align-items:flex-start; }
+  .msg .name{ font-size:11px; padding:0 4px; font-weight:600; }
+  .bubble{ padding:8px 12px; border-radius:16px; font-size:14px; line-height:1.4; word-wrap:break-word; overflow-wrap:anywhere; white-space:pre-wrap; }
+  .msg.me .bubble{ background:var(--me); color:var(--me-text); border-bottom-right-radius:4px; }
+  .msg.other .bubble{ background:var(--other); color:var(--other-text); border-bottom-left-radius:4px; }
+  .msg .time{ font-size:10px; color:var(--muted); padding:0 4px; }
+  .system{ align-self:center; font-size:12px; color:var(--muted); padding:4px 10px; text-align:center; }
+  .empty{ margin:auto; color:var(--muted); font-size:13px; text-align:center; }
+
+  #form{ display:flex; gap:8px; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); background:var(--panel); border-top:1px solid var(--border); flex-shrink:0; }
+  #input{
+    flex:1; padding:10px 14px; border-radius:20px; border:1px solid var(--border);
+    background:var(--bg); color:var(--text); font-size:16px; outline:none; min-width:0;
+  }
+  #input:focus{ border-color:var(--accent); }
+  #send{
+    background:var(--accent); color:#fff; border:none; border-radius:20px;
+    padding:0 18px; font-size:14px; font-weight:600; cursor:pointer;
+  }
+  #send:disabled{ opacity:.5; cursor:default; }
+
+  /* Široki ekran: popis lijevo, razgovor desno */
+  #app.in-conv #conv-inner{ display:flex; }
+  #app.in-conv #placeholder{ display:none; }
+
+  /* Mobitel: jedan zaslon po jedan */
+  @media (max-width:719px){
+    #sidebar{ width:100%; border-right:none; }
+    #app:not(.in-conv) #conv{ display:none; }
+    #app.in-conv #sidebar{ display:none; }
+    #back{ display:block; }
+  }
+</style>
+</head>
+<body>
+
+<div id="join-screen">
+  <h2>💬 Chat</h2>
+  <input id="name-input" type="text" placeholder="Tvoje ime" maxlength="30" autocomplete="off">
+  <input id="user-password-input" type="password" placeholder="Tvoja šifra (štiti tvoje ime)" maxlength="64" autocomplete="current-password">
+  <button id="join-btn" type="button">Uđi</button>
+  <div id="join-status"></div>
+  <button id="install-btn" type="button">📲 Instaliraj aplikaciju</button>
+  <div class="note" id="ios-hint">Na iPhoneu: dodirni <b>Podijeli</b> (kvadrat sa strelicom), pa <b>Dodaj na početni zaslon</b>.</div>
+  <div class="note"><b>Novo ime?</b> Šifra koju upišeš postaje tvoja i samo se ti možeš prijaviti s tim imenom. <b>Ime već postoji?</b> Upiši njegovu šifru.<br>Vidiš sve ostale korisnike i možeš s njima razgovarati. Šifru trebaš samo za ulazak u grupe.<br>Račun koji nitko ne koristi 30 minuta se briše, a kad se server ugasi, nestaje sve.</div>
+</div>
+
+<div id="app">
+  <aside id="sidebar">
+    <div class="side-head">
+      <div class="head-main">
+        <div class="title">💬 Chat</div>
+        <div class="sub" id="me-line"></div>
+      </div>
+      <div class="head-side">
+        <div class="sub" id="status">Povezivanje…</div>
+        <button type="button" id="pw-btn" class="link-btn">Promijeni šifru</button>
+        <button type="button" id="leave-btn" class="link-btn">Odjavi se</button>
+      </div>
+    </div>
+    <div id="list"></div>
+    <div class="hint" id="forget-hint"></div>
+  </aside>
+
+  <main id="conv">
+    <div id="placeholder">Odaberi "Svi zajedno", grupu ili osobu s kojom želiš razgovarati.</div>
+    <div id="conv-inner">
+      <div class="conv-head">
+        <button id="back" type="button" aria-label="Natrag">←</button>
+        <div class="conv-title">
+          <span id="conv-name"></span>
+          <span id="conv-sub"></span>
+        </div>
+        <button type="button" id="leave-group-btn" class="link-btn">Izađi iz grupe</button>
+      </div>
+      <div id="messages"></div>
+      <form id="form">
+        <input id="input" type="text" placeholder="Napiši poruku…" autocomplete="off" maxlength="2000">
+        <button id="send" type="submit">Pošalji</button>
+      </form>
+    </div>
+  </main>
+</div>
+
+<div id="pw-modal" class="modal">
+  <form id="pw-form" class="modal-box">
+    <h3>🔒 Promijeni svoju šifru</h3>
+    <input id="pw-old" type="password" placeholder="Stara šifra" maxlength="64" autocomplete="current-password">
+    <input id="pw-new" type="password" placeholder="Nova šifra (najmanje 4 znaka)" maxlength="64" autocomplete="new-password">
+    <input id="pw-new2" type="password" placeholder="Ponovi novu šifru" maxlength="64" autocomplete="new-password">
+    <div id="pw-status" class="form-status"></div>
+    <div class="modal-actions">
+      <button type="button" id="pw-cancel" class="ghost">Odustani</button>
+      <button type="submit" id="pw-save">Spremi</button>
+    </div>
+    <div class="modal-note">Kad promijeniš šifru, svi tvoji ostali uređaji i prozori se odjavljuju.</div>
+  </form>
+</div>
+
+<div id="gc-modal" class="modal">
+  <form id="gc-form" class="modal-box">
+    <h3>👥 Nova grupa</h3>
+    <input id="gc-name" type="text" placeholder="Naziv grupe" maxlength="40" autocomplete="off">
+    <input id="gc-pass" type="text" placeholder="Šifra grupe (najmanje 4 znaka)" maxlength="64" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div id="gc-status" class="form-status"></div>
+    <div class="modal-actions">
+      <button type="button" id="gc-cancel" class="ghost">Odustani</button>
+      <button type="submit" id="gc-save">Napravi grupu</button>
+    </div>
+    <div class="modal-note">U grupu ulaze samo oni koji znaju šifru. Šifru pošalji prijateljima.</div>
+  </form>
+</div>
+
+<div id="gj-modal" class="modal">
+  <form id="gj-form" class="modal-box">
+    <h3 id="gj-title">Uđi u grupu</h3>
+    <input id="gj-pass" type="text" placeholder="Šifra grupe" maxlength="64" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div id="gj-status" class="form-status"></div>
+    <div class="modal-actions">
+      <button type="button" id="gj-cancel" class="ghost">Odustani</button>
+      <button type="submit" id="gj-save">Uđi</button>
+    </div>
+  </form>
+</div>
+
+<script>
+// Adresa servera. Kad stranicu poslužuje sam server (Render ili lokalno), koristi se ista adresa;
+// inače (npr. ako je index.html negdje drugdje) koristi se ova zadana.
+const DEFAULT_SERVER_URL = "wss://whats-app-2w09.onrender.com";
+const SERVER_URL = (function(){
+  const h = location.hostname;
+  const same = location.protocol.indexOf('http') === 0 &&
+    (h.slice(-13) === '.onrender.com' || h === 'localhost' || h === '127.0.0.1');
+  return same ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host : DEFAULT_SERVER_URL;
+})();
+
+const $ = function(id){ return document.getElementById(id); };
+
+let ws = null;
+let reconnectTimer = null;
+let myName = '';
+let userPassword = '';       // osobna šifra računa
+let pendingNewPassword = ''; // nova šifra dok čekamo potvrdu servera
+let me = null;               // { id, name, color }
+let users = [];              // svi računi (online i offline)
+let groupsList = [];         // sve grupe: { id, name, count, online, member, members? }
+let generalMsgs = [];        // javni chat "Svi zajedno"
+let dms = {};                // userId -> privatne poruke
+let groupMsgs = {};          // groupId -> poruke grupe
+let unread = {};             // ključ razgovora -> broj nepročitanih
+let current = null;          // ključ otvorenog razgovora: 'general' | 'g:<id>' | 'u:<id>'
+let joined = false;          // jesmo li uspješno prijavljeni
+let intentional = false;     // zatvaramo li vezu namjerno (greška, odjava)
+let retries = 0;
+let forgetMinutes = 15;
+let accountMinutes = 30;
+let resetNotice = false;     // račun je ponovno napravljen jer se server ugasio
+let pendingJoinGroup = null; // grupa u koju se upravo pokušavamo učlaniti
+
+/* ---------- Pomoćne ---------- */
+
+const gKey = function(id){ return 'g:' + id; };
+const uKey = function(id){ return 'u:' + id; };
+function keyType(k){ return k === 'general' ? 'general' : (k.charAt(0) === 'g' ? 'group' : 'dm'); }
+function keyId(k){ return k.slice(2); }
+
+function fmtTime(ts){
+  try{
+    return new Date(ts).toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit' });
+  }catch(e){ return ''; }
+}
+
+function userById(id){
+  for(let i = 0; i < users.length; i++){ if(users[i].id === id) return users[i]; }
+  return null;
+}
+
+function groupById(id){
+  for(let i = 0; i < groupsList.length; i++){ if(groupsList[i].id === id) return groupsList[i]; }
+  return null;
+}
+
+function setBadge(el, n){
+  if(n > 0){
+    el.textContent = n > 99 ? '99+' : String(n);
+    el.style.display = 'flex';
+  }else{
+    el.style.display = 'none';
+  }
+}
+
+function updateTitle(){
+  let total = 0;
+  Object.keys(unread).forEach(function(k){ total += unread[k]; });
+  document.title = (total > 0 ? '(' + total + ') ' : '') + 'Chat';
+}
+
+function showModal(id){ $(id).style.display = 'flex'; }
+function hideModal(id){ $(id).style.display = 'none'; }
+
+function closePwModal(){
+  hideModal('pw-modal');
+  $('pw-old').value = '';
+  $('pw-new').value = '';
+  $('pw-new2').value = '';
+  pendingNewPassword = '';
+}
+
+function closeGroupModals(){
+  hideModal('gc-modal');
+  hideModal('gj-modal');
+  $('gc-name').value = '';
+  $('gc-pass').value = '';
+  $('gj-pass').value = '';
+  pendingJoinGroup = null;
+}
+
+function closeAllModals(){
+  closePwModal();
+  closeGroupModals();
+}
+
+function setFormStatus(id, text, isError){
+  $(id).textContent = text;
+  $(id).classList.toggle('err', !!isError);
+}
+
+/* ---------- Ekran za prijavu ---------- */
+
+function setJoinText(text, isError){
+  $('join-status').textContent = text;
+  $('join-status').classList.toggle('err', !!isError);
+}
+
+function setBusy(b){
+  $('join-btn').disabled = b;
+  $('name-input').disabled = b;
+  $('user-password-input').disabled = b;
+}
+
+function showJoinScreen(text, isError){
+  $('app').style.display = 'none';
+  $('join-screen').style.display = 'flex';
+  setBusy(false);
+  setJoinText(text || '', isError);
+}
+
+function resetState(){
+  me = null;
+  users = [];
+  groupsList = [];
+  generalMsgs = [];
+  dms = {};
+  groupMsgs = {};
+  unread = {};
+  current = null;
+  $('app').classList.remove('in-conv');
+  $('messages').innerHTML = '';
+  document.title = 'Chat';
+}
+
+// povratak na ekran za prijavu bez automatskog ponovnog spajanja
+function backToLogin(text, isError){
+  intentional = true;
+  clearTimeout(reconnectTimer);
+  joined = false;
+  resetState();
+  userPassword = '';
+  $('user-password-input').value = '';
+  closeAllModals();
+  showJoinScreen(text, isError);
+}
+
+/* ---------- Popis (lijeva strana) ---------- */
+
+function makeItem(o){
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'item' + (current === o.key ? ' active' : '');
+  btn.dataset.key = o.key;
+
+  const av = document.createElement('span');
+  av.className = 'avatar';
+  av.style.background = o.color || 'var(--accent)';
+  av.appendChild(document.createTextNode(o.avatar));
+  if(o.dot !== undefined){
+    const dot = document.createElement('span');
+    dot.className = 'dot' + (o.dot ? ' on' : '');
+    av.appendChild(dot);
+  }
+  btn.appendChild(av);
+
+  const main = document.createElement('span');
+  main.className = 'item-main';
+  const nm = document.createElement('span');
+  nm.className = 'item-name';
+  nm.textContent = o.name;
+  const sub = document.createElement('span');
+  sub.className = 'item-sub';
+  sub.textContent = o.sub || '';
+  main.appendChild(nm);
+  main.appendChild(sub);
+  btn.appendChild(main);
+
+  const badge = document.createElement('span');
+  badge.className = 'badge';
+  setBadge(badge, unread[o.key] || 0);
+  btn.appendChild(badge);
+
+  btn.addEventListener('click', o.onClick);
+  return btn;
+}
+
+function addSection(box, title, actionLabel, actionId, actionFn){
+  const s = document.createElement('div');
+  s.className = 'section';
+  const t = document.createElement('span');
+  t.textContent = title;
+  s.appendChild(t);
+  if(actionLabel){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.id = actionId;
+    b.className = 'link-btn';
+    b.textContent = actionLabel;
+    b.addEventListener('click', actionFn);
+    s.appendChild(b);
+  }
+  box.appendChild(s);
+}
+
+function addHint(box, text){
+  const h = document.createElement('div');
+  h.className = 'hint';
+  h.textContent = text;
+  box.appendChild(h);
+}
+
+function renderSidebar(){
+  if(!me) return;
+  $('me-line').textContent = 'Ti si: ' + me.name;
+  $('forget-hint').textContent = 'Tko nije online ' + forgetMinutes + ' min, gubi privatne razgovore. Račun koji nitko ne koristi ' + accountMinutes + ' min se briše. Kad se server ugasi, nestaje sve.';
+
+  const box = $('list');
+  const scroll = box.scrollTop;
+  box.innerHTML = '';
+
+  const onlineCount = users.filter(function(u){ return u.online; }).length;
+  box.appendChild(makeItem({
+    key: 'general', avatar: '👥', name: 'Svi zajedno',
+    sub: 'Javni chat · online: ' + onlineCount,
+    onClick: function(){ openConversation('general'); }
+  }));
+
+  addSection(box, 'Grupe', '+ Nova grupa', 'new-group-btn', openGroupCreate);
+  if(groupsList.length === 0){
+    addHint(box, 'Još nema grupa. Napravi prvu: u grupu ulaze samo oni koji znaju šifru.');
+  }
+  groupsList.slice().sort(function(a, b){
+    if(a.member !== b.member) return a.member ? -1 : 1;
+    return a.name.localeCompare(b.name, 'hr');
+  }).forEach(function(g){
+    box.appendChild(makeItem({
+      key: gKey(g.id),
+      avatar: g.member ? '👥' : '🔒',
+      name: g.name,
+      sub: g.member
+        ? g.count + ' članova · online: ' + g.online
+        : '🔒 Uđi šifrom · ' + g.count + ' članova',
+      onClick: function(){
+        if(g.member) openConversation(gKey(g.id));
+        else openGroupJoin(g);
+      }
+    }));
+  });
+
+  addSection(box, 'Osobe', null);
+  const others = users.filter(function(u){ return u.id !== me.id; }).sort(function(a, b){
+    if(a.online !== b.online) return a.online ? -1 : 1;
+    return a.name.localeCompare(b.name, 'hr');
+  });
+  if(others.length === 0){
+    addHint(box, 'Još nema nikoga drugog. Kad se netko prijavi, pojavit će se ovdje.');
+  }
+  others.forEach(function(u){
+    const list = dms[u.id];
+    let sub = u.online ? 'online' : 'offline';
+    if(list && list.length){
+      const last = list[list.length - 1];
+      sub = (last.from === me.id ? 'Ti: ' : '') + last.text;
+    }
+    box.appendChild(makeItem({
+      key: uKey(u.id), avatar: (u.name || '?').charAt(0).toUpperCase(), color: u.color,
+      name: u.name, sub: sub, dot: u.online,
+      onClick: function(){ openConversation(uKey(u.id)); }
+    }));
+  });
+
+  box.scrollTop = scroll;
+  updateTitle();
+}
+
+/* ---------- Razgovor (desna strana) ---------- */
+
+function renderHeader(){
+  if(!current) return;
+  const t = keyType(current);
+  $('leave-group-btn').style.display = t === 'group' ? 'block' : 'none';
+  if(t === 'general'){
+    $('conv-name').textContent = '👥 Svi zajedno';
+    const names = users.filter(function(u){ return u.online; }).map(function(u){ return u.name; });
+    $('conv-sub').textContent = names.length ? 'Online: ' + names.join(', ') : '';
+  }else if(t === 'group'){
+    const g = groupById(keyId(current));
+    $('conv-name').textContent = '🔒 ' + (g ? g.name : 'Grupa');
+    let sub = '';
+    if(g && g.members){
+      sub = 'Članovi: ' + g.members.map(function(id){
+        const u = userById(id);
+        return u ? u.name + (u.online ? ' ●' : '') : '?';
+      }).join(', ');
+    }
+    $('conv-sub').textContent = sub;
+  }else{
+    const u = userById(keyId(current));
+    $('conv-name').textContent = u ? u.name : 'Nepoznato';
+    $('conv-sub').textContent = u && u.online ? 'online' : 'offline';
+  }
+}
+
+function buildMessage(m, key){
+  if(m.type === 'system'){
+    const s = document.createElement('div');
+    s.className = 'system';
+    s.textContent = m.text;
+    return s;
+  }
+  const isMe = m.from === me.id;
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ' + (isMe ? 'me' : 'other');
+
+  if(!isMe && keyType(key) !== 'dm'){
+    const n = document.createElement('div');
+    n.className = 'name';
+    n.style.color = m.color || 'inherit';
+    n.textContent = m.name || 'Netko';
+    wrap.appendChild(n);
+  }
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.textContent = m.text || '';
+  wrap.appendChild(bubble);
+
+  const t = document.createElement('div');
+  t.className = 'time';
+  t.textContent = fmtTime(m.ts);
+  wrap.appendChild(t);
+  return wrap;
+}
+
+function currentList(){
+  const t = keyType(current);
+  if(t === 'general') return generalMsgs;
+  if(t === 'group') return groupMsgs[keyId(current)] || [];
+  return dms[keyId(current)] || [];
+}
+
+function renderMessages(){
+  const box = $('messages');
+  box.innerHTML = '';
+  const list = currentList();
+  if(list.length === 0){
+    const e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = keyType(current) === 'dm' ? 'Još nema poruka. Reci bok! 👋' : 'Još nema poruka. Budi prvi/a!';
+    box.appendChild(e);
+    return;
+  }
+  list.forEach(function(m){ box.appendChild(buildMessage(m, current)); });
+  box.scrollTop = box.scrollHeight;
+}
+
+function appendToView(m){
+  const box = $('messages');
+  const empty = box.querySelector('.empty');
+  if(empty) empty.remove();
+  box.appendChild(buildMessage(m, current));
+  box.scrollTop = box.scrollHeight;
+}
+
+function openConversation(key){
+  current = key;
+  unread[key] = 0;
+  $('app').classList.add('in-conv');
+  renderHeader();
+  renderMessages();
+  renderSidebar();
+  $('input').focus();
+}
+
+function closeConversation(){
+  current = null;
+  $('app').classList.remove('in-conv');
+  renderSidebar();
+}
+
+// nova poruka u razgovoru: prikaži je ili je označi kao nepročitanu
+function deliver(key, m, mine){
+  if(current === key){
+    appendToView(m);
+  }else if(!mine && m.type !== 'system'){
+    unread[key] = (unread[key] || 0) + 1;
+  }
+  renderSidebar();
+}
+
+/* ---------- Grupe ---------- */
+
+function openGroupCreate(){
+  setFormStatus('gc-status', '', false);
+  $('gc-name').value = '';
+  $('gc-pass').value = '';
+  $('gc-save').disabled = false;
+  showModal('gc-modal');
+  $('gc-name').focus();
+}
+
+function openGroupJoin(g){
+  pendingJoinGroup = g;
+  $('gj-title').textContent = '🔒 Uđi u grupu: ' + g.name;
+  setFormStatus('gj-status', '', false);
+  $('gj-pass').value = '';
+  $('gj-save').disabled = false;
+  showModal('gj-modal');
+  $('gj-pass').focus();
+}
+
+/* ---------- Veza ---------- */
+
+function connect(){
+  clearTimeout(reconnectTimer);
+  if(joined) $('status').textContent = 'Povezivanje…';
+  const sock = new WebSocket(SERVER_URL);
+  ws = sock;
+
+  sock.onopen = function(){
+    retries = 0;
+    sock.send(JSON.stringify({ type: 'login', name: myName, userPassword: userPassword }));
+  };
+
+  sock.onmessage = function(event){
+    if(sock !== ws) return;
+    let msg;
+    try{ msg = JSON.parse(event.data); }catch(e){ return; }
+
+    if(msg.type === 'error'){
+      intentional = true;
+      sock.close();
+      if(joined){
+        // ponovno spajanje nije uspjelo (npr. netko je u međuvremenu zauzeo ime)
+        backToLogin(msg.text, true);
+      }else{
+        setBusy(false);
+        setJoinText(msg.text, true);
+      }
+      return;
+    }
+
+    if(msg.type === 'kicked'){
+      // šifra je promijenjena na drugom uređaju/prozoru: ovdje se treba ponovno prijaviti
+      sock.close();
+      backToLogin(msg.text, true);
+      return;
+    }
+
+    if(msg.type === 'shutdown'){
+      // server se gasi: svi računi, grupe i poruke nestaju
+      sock.close();
+      backToLogin(msg.text, true);
+      return;
+    }
+
+    if(msg.type === 'pw_result'){
+      setFormStatus('pw-status', msg.text, !msg.ok);
+      $('pw-save').disabled = false;
+      if(msg.ok){
+        userPassword = pendingNewPassword; // za automatsko ponovno spajanje
+        pendingNewPassword = '';
+        $('pw-save').disabled = true;
+        setTimeout(closePwModal, 1200);
+      }
+      return;
+    }
+
+    if(msg.type === 'group_result'){
+      if(msg.action === 'create' || msg.action === 'join'){
+        const st = msg.action === 'create' ? 'gc-status' : 'gj-status';
+        const btn = msg.action === 'create' ? 'gc-save' : 'gj-save';
+        setFormStatus(st, msg.text, !msg.ok);
+        $(btn).disabled = false;
+        if(msg.ok){
+          closeGroupModals();
+          if(msg.groupId) openConversation(gKey(msg.groupId));
+        }
+      }else if(msg.action === 'leave' && msg.ok){
+        delete groupMsgs[msg.groupId];
+        delete unread[gKey(msg.groupId)];
+        if(current === gKey(msg.groupId)) closeConversation(); else renderSidebar();
+      }
+      return;
+    }
+
+    if(msg.type === 'welcome'){
+      const changed = !me || me.id !== msg.you.id;
+      // isto ime, ali novi račun: server se ugasio ili uspavao pa je stari račun nestao
+      if(me && changed) resetNotice = true;
+      me = msg.you;
+      joined = true;
+      forgetMinutes = msg.forgetMinutes || 15;
+      accountMinutes = msg.accountMinutes || 30;
+      if(changed){
+        users = []; groupsList = []; generalMsgs = []; dms = {}; groupMsgs = {}; unread = {};
+        if(current) closeConversation();
+      }
+      $('join-screen').style.display = 'none';
+      $('app').style.display = 'flex';
+      $('status').textContent = 'Povezano';
+      $('send').disabled = false;
+      renderSidebar();
+    }else if(msg.type === 'history'){
+      generalMsgs = msg.general || [];
+      dms = msg.dms || {};
+      groupMsgs = msg.groups || {};
+      if(resetNotice){
+        generalMsgs.push({ type:'system', ts:Date.now(), text:'Server je bio ugašen ili uspavan pa su stari računi, grupe i poruke obrisani. Napravljen je novi račun s istim imenom i šifrom.' });
+        resetNotice = false;
+      }
+      if(current){ renderMessages(); }
+      renderSidebar();
+    }else if(msg.type === 'users'){
+      users = msg.users || [];
+      // obrisani računi nestaju zajedno sa svojim privatnim razgovorima
+      const ids = {};
+      users.forEach(function(u){ ids[u.id] = true; });
+      Object.keys(dms).forEach(function(id){
+        if(!ids[id]){ delete dms[id]; delete unread[uKey(id)]; }
+      });
+      if(current && keyType(current) === 'dm' && !ids[keyId(current)]){
+        closeConversation();
+      }else{
+        renderSidebar();
+        renderHeader();
+      }
+    }else if(msg.type === 'groups'){
+      groupsList = msg.groups || [];
+      const mem = {};
+      groupsList.forEach(function(g){ if(g.member) mem[g.id] = true; });
+      Object.keys(groupMsgs).forEach(function(id){
+        if(!mem[id]){ delete groupMsgs[id]; delete unread[gKey(id)]; }
+      });
+      if(current && keyType(current) === 'group' && !mem[keyId(current)]){
+        closeConversation();
+      }else{
+        renderSidebar();
+        renderHeader();
+      }
+    }else if(msg.type === 'group_history'){
+      groupMsgs[msg.groupId] = msg.history || [];
+      if(current === gKey(msg.groupId)) renderMessages();
+    }else if(msg.type === 'chat'){
+      generalMsgs.push(msg);
+      deliver('general', msg, me && msg.from === me.id);
+    }else if(msg.type === 'system'){
+      generalMsgs.push(msg);
+      deliver('general', msg, true);
+    }else if(msg.type === 'group_msg' || msg.type === 'group_system'){
+      const m = msg.type === 'group_system' ? { type:'system', text:msg.text, ts:msg.ts } : msg;
+      if(!groupMsgs[msg.groupId]) groupMsgs[msg.groupId] = [];
+      groupMsgs[msg.groupId].push(m);
+      deliver(gKey(msg.groupId), m, me && msg.from === me.id);
+    }else if(msg.type === 'dm'){
+      if(!me) return;
+      const other = msg.from === me.id ? msg.to : msg.from;
+      if(!dms[other]) dms[other] = [];
+      dms[other].push(msg);
+      deliver(uKey(other), msg, msg.from === me.id);
+    }else if(msg.type === 'wiped'){
+      // privatni razgovori s osobom koja dugo nije bila online su obrisani
+      delete dms[msg.userId];
+      delete unread[uKey(msg.userId)];
+      if(current === uKey(msg.userId)) renderMessages();
+      renderSidebar();
+    }
+  };
+
+  sock.onclose = function(){
+    if(sock !== ws || intentional) return;
+    if(joined){
+      $('status').textContent = 'Veza prekinuta — spajam se…';
+      $('send').disabled = true;
+      reconnectTimer = setTimeout(connect, 2000);
+    }else{
+      retries++;
+      if(retries > 10){
+        setBusy(false);
+        setJoinText('Ne mogu se spojiti na server. Provjeri SERVER_URL i pokušaj ponovno.', true);
+      }else{
+        setJoinText('Server se budi… pokušavam ponovno (' + retries + ')', false);
+        reconnectTimer = setTimeout(connect, 3000);
+      }
+    }
+  };
+
+  sock.onerror = function(){
+    if(joined) $('status').textContent = 'Greška u vezi';
+  };
+}
+
+/* ---------- Događaji ---------- */
+
+function enter(){
+  const name = $('name-input').value.trim();
+  const upw = $('user-password-input').value;
+  if(!name){ setJoinText('Upiši ime.', true); return; }
+  if(upw.length < 4){ setJoinText('Tvoja šifra mora imati barem 4 znaka.', true); return; }
+
+  myName = name;
+  userPassword = upw;
+  try{ localStorage.setItem('chatName', name); }catch(e){}
+  joined = false;
+  intentional = false;
+  retries = 0;
+  setBusy(true);
+  setJoinText('Povezivanje… (ako je server spavao, može potrajati i pola minute)', false);
+  connect();
+}
+
+function logout(){
+  intentional = true;
+  clearTimeout(reconnectTimer);
+  if(ws) ws.close();
+  backToLogin('Odjavljen/a si. Vrati se s istim imenom i svojom šifrom unutar ' + accountMinutes + ' min (privatni razgovori ostaju ' + forgetMinutes + ' min), inače se račun briše.', false);
+}
+
+function openPwModal(){
+  $('pw-old').value = '';
+  $('pw-new').value = '';
+  $('pw-new2').value = '';
+  setFormStatus('pw-status', '', false);
+  $('pw-save').disabled = false;
+  showModal('pw-modal');
+  $('pw-old').focus();
+}
+
+$('join-btn').addEventListener('click', enter);
+$('name-input').addEventListener('keydown', function(e){ if(e.key === 'Enter') $('user-password-input').focus(); });
+$('user-password-input').addEventListener('keydown', function(e){ if(e.key === 'Enter') enter(); });
+$('leave-btn').addEventListener('click', logout);
+$('back').addEventListener('click', closeConversation);
+
+$('pw-btn').addEventListener('click', openPwModal);
+$('pw-cancel').addEventListener('click', closePwModal);
+$('pw-modal').addEventListener('click', function(e){ if(e.target === $('pw-modal')) closePwModal(); });
+$('pw-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  const oldP = $('pw-old').value;
+  const n1 = $('pw-new').value;
+  const n2 = $('pw-new2').value;
+  const err = function(t){ setFormStatus('pw-status', t, true); };
+  if(!oldP){ return err('Upiši staru šifru.'); }
+  if(n1.length < 4){ return err('Nova šifra mora imati barem 4 znaka.'); }
+  if(n1 !== n2){ return err('Nova šifra i ponovljena šifra se ne podudaraju.'); }
+  if(!ws || ws.readyState !== WebSocket.OPEN){ return err('Nema veze sa serverom. Pokušaj za koji trenutak.'); }
+  pendingNewPassword = n1;
+  $('pw-save').disabled = true;
+  setFormStatus('pw-status', 'Spremam…', false);
+  ws.send(JSON.stringify({ type:'change_password', oldPassword: oldP, newPassword: n1 }));
+});
+
+$('gc-cancel').addEventListener('click', closeGroupModals);
+$('gc-modal').addEventListener('click', function(e){ if(e.target === $('gc-modal')) closeGroupModals(); });
+$('gc-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  const name = $('gc-name').value.trim();
+  const pass = $('gc-pass').value;
+  const err = function(t){ setFormStatus('gc-status', t, true); };
+  if(!name){ return err('Upiši naziv grupe.'); }
+  if(pass.length < 4){ return err('Šifra grupe mora imati barem 4 znaka.'); }
+  if(!ws || ws.readyState !== WebSocket.OPEN){ return err('Nema veze sa serverom. Pokušaj za koji trenutak.'); }
+  $('gc-save').disabled = true;
+  setFormStatus('gc-status', 'Pravim grupu…', false);
+  ws.send(JSON.stringify({ type:'group_create', name: name, password: pass }));
+});
+
+$('gj-cancel').addEventListener('click', closeGroupModals);
+$('gj-modal').addEventListener('click', function(e){ if(e.target === $('gj-modal')) closeGroupModals(); });
+$('gj-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  const pass = $('gj-pass').value;
+  const err = function(t){ setFormStatus('gj-status', t, true); };
+  if(!pendingJoinGroup){ return err('Odaberi grupu.'); }
+  if(!pass){ return err('Upiši šifru grupe.'); }
+  if(!ws || ws.readyState !== WebSocket.OPEN){ return err('Nema veze sa serverom. Pokušaj za koji trenutak.'); }
+  $('gj-save').disabled = true;
+  setFormStatus('gj-status', 'Provjeravam šifru…', false);
+  ws.send(JSON.stringify({ type:'group_join', groupId: pendingJoinGroup.id, password: pass }));
+});
+
+$('leave-group-btn').addEventListener('click', function(){
+  if(!current || keyType(current) !== 'group' || !ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ type:'group_leave', groupId: keyId(current) }));
+});
+
+$('form').addEventListener('submit', function(e){
+  e.preventDefault();
+  const text = $('input').value.trim();
+  if(!text || !current || !ws || ws.readyState !== WebSocket.OPEN) return;
+  const t = keyType(current);
+  if(t === 'general'){
+    ws.send(JSON.stringify({ type:'chat', text:text }));
+  }else if(t === 'group'){
+    ws.send(JSON.stringify({ type:'group_chat', groupId: keyId(current), text:text }));
+  }else{
+    ws.send(JSON.stringify({ type:'dm', to: keyId(current), text:text }));
+  }
+  $('input').value = '';
+  $('input').focus();
+});
+
+try{
+  const saved = localStorage.getItem('chatName');
+  if(saved) $('name-input').value = saved;
+}catch(e){}
+
+/* ---------- Aplikacija (PWA) ---------- */
+
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+let installPrompt = null;
+
+window.addEventListener('beforeinstallprompt', function(e){
+  e.preventDefault();
+  installPrompt = e;
+  if(!isStandalone) $('install-btn').style.display = 'block';
+});
+
+$('install-btn').addEventListener('click', function(){
+  if(!installPrompt) return;
+  installPrompt.prompt();
+  installPrompt.userChoice.then(function(){
+    installPrompt = null;
+    $('install-btn').style.display = 'none';
+  });
+});
+
+window.addEventListener('appinstalled', function(){ $('install-btn').style.display = 'none'; });
+
+if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !isStandalone){
+  $('ios-hint').style.display = 'block';
+}
+
+if('serviceWorker' in navigator && location.protocol === 'https:'){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('/sw.js').catch(function(){});
+  });
+}
+</script>
+</body>
+</html>
